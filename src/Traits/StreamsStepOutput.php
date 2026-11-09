@@ -4,6 +4,7 @@ namespace AdminUI\AdminUIInstaller\Traits;
 
 use AdminUI\AdminUIInstaller\Facades\Json;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -64,5 +65,24 @@ trait StreamsStepOutput
             'Cache-Control' => 'no-cache, no-transform',
             'X-Accel-Buffering' => 'no',
         ]);
+    }
+
+    /**
+     * Runs a short install step and answers with the latest install status. A failure is answered with its own
+     * message, because without it a production app replies with only "Server Error" and the page can't say why.
+     *
+     * @param  Closure(): mixed  $work
+     */
+    protected function quickStep(Closure $work): JsonResponse
+    {
+        try {
+            $work();
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => $e->getMessage() ?: 'This step failed.'], 500);
+        }
+
+        return response()->json(['status' => Json::get()]);
     }
 }

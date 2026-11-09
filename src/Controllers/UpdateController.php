@@ -2,23 +2,24 @@
 
 namespace AdminUI\AdminUIInstaller\Controllers;
 
-use Parsedown;
-use Illuminate\Support\Str;
+use AdminUI\AdminUI\Models\Configuration;
+use AdminUI\AdminUIInstaller\Actions\CleanupInstallAction;
+use AdminUI\AdminUIInstaller\Actions\ComposerUpdateAction;
+use AdminUI\AdminUIInstaller\Actions\DownloadLatestReleaseAction;
+use AdminUI\AdminUIInstaller\Actions\GetLatestReleaseDetailsAction;
+use AdminUI\AdminUIInstaller\Actions\MaintenanceModeEnterAction;
+use AdminUI\AdminUIInstaller\Actions\RunMigrationsAction;
+use AdminUI\AdminUIInstaller\Actions\SeedDatabaseUpdateAction;
+use AdminUI\AdminUIInstaller\Actions\UnpackReleaseAction;
+use AdminUI\AdminUIInstaller\Actions\UpdateVersionEntryAction;
+use AdminUI\AdminUIInstaller\Actions\ValidateDownloadAction;
+use AdminUI\AdminUIInstaller\Traits\SlimJsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Artisan;
-use AdminUI\AdminUIInstaller\Traits\SlimJsonResponse;
-use AdminUI\AdminUIInstaller\Actions\RunMigrationsAction;
-use AdminUI\AdminUIInstaller\Actions\UnpackReleaseAction;
-use AdminUI\AdminUIInstaller\Actions\CleanupInstallAction;
-use AdminUI\AdminUIInstaller\Actions\ComposerUpdateAction;
-use AdminUI\AdminUIInstaller\Actions\ValidateDownloadAction;
-use AdminUI\AdminUIInstaller\Actions\SeedDatabaseUpdateAction;
-use AdminUI\AdminUIInstaller\Actions\UpdateVersionEntryAction;
-use AdminUI\AdminUIInstaller\Actions\MaintenanceModeEnterAction;
-use AdminUI\AdminUIInstaller\Actions\DownloadLatestReleaseAction;
-use AdminUI\AdminUIInstaller\Actions\GetLatestReleaseDetailsAction;
+use Illuminate\Support\Str;
+use Parsedown;
 
 class UpdateController extends Controller
 {
@@ -29,7 +30,7 @@ class UpdateController extends Controller
      */
     public function check(GetLatestReleaseDetailsAction $releaseAction)
     {
-        $installedVersion = \AdminUI\AdminUI\Models\Configuration::where('name', 'installed_version')->firstOrCreate(
+        $installedVersion = Configuration::where('name', 'installed_version')->firstOrCreate(
             ['name' => 'installed_version'],
             [
                 'label' => 'Installed Version',
@@ -49,15 +50,15 @@ class UpdateController extends Controller
 
         // Check if update is available
         $updateIsAvailable = version_compare(trim($updateDetails['version'], "v \n\r\t\v\0"), trim($installedVersion->value, "v \n\r\t\v\0"), '>');
-        $updateMessage = "There is a new version of AdminUI available!";
+        $updateMessage = 'There is a new version of AdminUI available!';
         $packageUpdateAvailable = false;
 
-        if (!empty($updateDetails['packages'])) {
+        if (! empty($updateDetails['packages'])) {
             foreach ($updateDetails['packages'] as &$package) {
-                $packageVersion = \AdminUI\AdminUI\Models\Configuration::firstOrCreate(
-                    ['name' => 'installed_version_' . $package['repo']],
+                $packageVersion = Configuration::firstOrCreate(
+                    ['name' => 'installed_version_'.$package['repo']],
                     [
-                        'label' => 'Installed Version of ' . Str::headline($package['name']),
+                        'label' => 'Installed Version of '.Str::headline($package['name']),
                         'value' => 'v0.0.1',
                         'section' => 'private',
                         'type' => 'text',
@@ -69,13 +70,13 @@ class UpdateController extends Controller
                     $packageUpdateAvailable = true;
                 }
 
-                if (!$updateIsAvailable) {
-                    $updateMessage = "There are packages with updates available!";
+                if (! $updateIsAvailable) {
+                    $updateMessage = 'There are packages with updates available!';
                 }
 
                 $package['updateAvailable'] = $packageUpdateAvailable;
                 $package['currentVersion'] = $currentVersion;
-                $Parsedown = new Parsedown();
+                $Parsedown = new Parsedown;
                 $package['latest']['changelog'] = $Parsedown->text($package['latest']['changelog']);
             }
         }
@@ -86,7 +87,7 @@ class UpdateController extends Controller
             $installedMajor = $this->getMajor($installedVersion->value);
             $isMajor = $availableMajor > $installedMajor;
             // Parse the .md format changelog into HTML
-            $Parsedown = new Parsedown();
+            $Parsedown = new Parsedown;
             $updateDetails['changelog'] = $Parsedown->text($updateDetails['changelog']);
 
             return $this->sendSuccess(['update' => $updateDetails, 'message' => $updateMessage, 'isMajor' => $isMajor]);
@@ -95,7 +96,7 @@ class UpdateController extends Controller
         }
     }
 
-     public function checkV2(GetLatestReleaseDetailsAction $releaseAction)
+    public function checkV2(GetLatestReleaseDetailsAction $releaseAction)
     {
         $packages = collect();
         $updateDetails = $releaseAction->execute();
@@ -103,7 +104,7 @@ class UpdateController extends Controller
         /* *********************************************************
          * AdminUI Base
          ********************************************************* */
-        $installedVersion = \AdminUI\AdminUI\Models\Configuration::where('name', 'installed_version')->firstOrCreate(
+        $installedVersion = Configuration::where('name', 'installed_version')->firstOrCreate(
             ['name' => 'installed_version'],
             [
                 'label' => 'Installed Version',
@@ -116,7 +117,7 @@ class UpdateController extends Controller
         $baseData = [
             'ref' => 'base',
             'name' => 'AdminUI',
-            'description' => 'The base application for AdminUI'
+            'description' => 'The base application for AdminUI',
         ];
         if (file_exists(base_path('packages/adminui')) === false) {
             $shouldUpdateBase = false;
@@ -126,13 +127,13 @@ class UpdateController extends Controller
             $baseData['error'] = "Can't update this copy of AdminUI since it is under version control";
         }
 
-        $parsedown = new Parsedown();
+        $parsedown = new Parsedown;
         if ($shouldUpdateBase === true) {
             $currentVersion = trim($installedVersion->value, "v \n\r\t\v\0");
             $availableVersion = trim($updateDetails['version'], "v \n\r\t\v\0");
             $baseData['available'] = version_compare($availableVersion, $currentVersion, '>');
             $baseData['isMajor'] = $this->getMajor($updateDetails['version']) > $this->getMajor($installedVersion->value);
-            $baseData['message'] = "There is a new version of AdminUI available!";
+            $baseData['message'] = 'There is a new version of AdminUI available!';
             $baseData['currentVersion'] = $currentVersion;
             $baseData['availableVersion'] = $availableVersion;
             $baseData['url'] = $updateDetails['url'];
@@ -145,20 +146,20 @@ class UpdateController extends Controller
         /* *********************************************************
          * PACKAGES
          ********************************************************* */
-        if (!empty($updateDetails['packages'])) {
+        if (! empty($updateDetails['packages'])) {
             foreach ($updateDetails['packages'] as $package) {
                 $packageData = [
                     'ref' => $package['repo'],
                     'name' => $package['name'],
-                    'description' => $package['description']
+                    'description' => $package['description'],
                 ];
-                $packageVersion = \AdminUI\AdminUI\Models\Configuration::firstWhere('name', 'installed_version_' . $package['repo']);
-                $currentVersion = !empty($packageVersion) ? trim($packageVersion->value, "v \n\r\t\v\0") : null;
+                $packageVersion = Configuration::firstWhere('name', 'installed_version_'.$package['repo']);
+                $currentVersion = ! empty($packageVersion) ? trim($packageVersion->value, "v \n\r\t\v\0") : null;
                 $availableVersion = trim(data_get($package, 'latest.version'), "v \n\r\t\v\0");
                 $packageData['currentVersion'] = $currentVersion;
                 $packageData['availableVersion'] = $availableVersion;
                 $packageData['available'] = version_compare($availableVersion, $currentVersion, '>');
-                $packageData['isMajor'] = $this->getMajor(data_get($package, 'latest.version')) > $this->getMajor($packageVersion?->value ?? "");
+                $packageData['isMajor'] = $this->getMajor(data_get($package, 'latest.version')) > $this->getMajor($packageVersion?->value ?? '');
                 $packageData['changelog'] = $parsedown->text(data_get($package, 'latest.changelog'));
                 $packageData['url'] = data_get($package, 'latest.downloadUrl');
                 $packageData['shasum'] = data_get($package, 'latest.shasum');
@@ -204,35 +205,48 @@ class UpdateController extends Controller
         UnpackReleaseAction $unpackAction,
         ComposerUpdateAction $composerAction,
         SeedDatabaseUpdateAction $seedAction,
-        UpdateVersionEntryAction $versionAction
+        UpdateVersionEntryAction $versionAction,
+        GetLatestReleaseDetailsAction $releaseAction
     ) {
+        if ($unpackAction->usesCheckout()) {
+            return $this->sendFailed("Can't update this copy of AdminUI since it is under version control");
+        }
+
         $log = [];
-        $log[] = "Running preliminary composer update";
+        $log[] = 'Running preliminary composer update';
         $composerAction->execute();
 
         $isMaintenance = App::isDownForMaintenance() === true;
-        $validated = $request->validate([
-            'url' => ['required', 'url'],
-            'version' => ['required', 'string'],
-            'shasum' => ['required', 'string'],
-        ]);
+
+        // The file, checksum and version come from the AdminUI server, never from the request. The download below
+        // uses the same release details, which this call saves.
+        try {
+            $release = $releaseAction->execute();
+            $version = (string) ($release['version'] ?? '');
+            $shasum = (string) ($release['shasum'] ?? '');
+            if ($version === '' || $shasum === '') {
+                throw new \Exception('The AdminUI server did not publish a version and checksum for this release. Aborting');
+            }
+        } catch (\Exception $err) {
+            return $this->sendFailed($err->getMessage(), $log);
+        }
 
         try {
-            $log[] = "Running cleanup action";
+            $log[] = 'Running cleanup action';
             $cleanupAction->execute();
-            $log[] = "Downloading AdminUI package";
+            $log[] = 'Downloading AdminUI package';
             $downloadAction->execute();
-            $isValid = $validateDownloadAction->execute(checksum: $validated['shasum']);
-            $log[] = "Package valid: " . $isValid;
+            $isValid = $validateDownloadAction->execute(checksum: $shasum);
+            $log[] = 'Package valid: '.$isValid;
         } catch (\Exception $err) {
             return $this->sendFailed($err->getMessage(), $log);
         }
 
         // User could be in maintenance bypass mode, in which case, leave as is
-        if (!$isMaintenance) {
+        if (! $isMaintenance) {
             $bypassKey = $downAction->execute();
             $log[] = 'Maintenance mode enabled';
-            $log[] = 'Bypass route is: ' . config('app.url') . '/' . $bypassKey;
+            $log[] = 'Bypass route is: '.config('app.url').'/'.$bypassKey;
         }
 
         try {
@@ -240,22 +254,22 @@ class UpdateController extends Controller
             $composerAction->execute();
             $log[] = 'Updated dependencies';
             $seedAction->execute();
-            $log[] = "Ran database seeders";
+            $log[] = 'Ran database seeders';
             Artisan::call('vendor:publish', [
                 '--tag' => 'adminui-public',
                 '--force' => true,
             ]);
-            $log[] = "Published public resources";
+            $log[] = 'Published public resources';
             Artisan::call('optimize:clear');
-            $log[] = "Cleared application cache";
+            $log[] = 'Cleared application cache';
         } catch (\Exception $err) {
             return $this->sendFailed($err->getMessage(), $log);
         }
 
-        $versionAction->execute(version: $validated['version']);
-        $log[] = "Update version number";
+        $versionAction->execute(version: $version);
+        $log[] = 'Update version number';
 
-        if (!$isMaintenance) {
+        if (! $isMaintenance) {
             Artisan::call('up');
             $log[] = 'Maintenance mode disabled';
         }

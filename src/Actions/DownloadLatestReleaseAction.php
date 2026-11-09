@@ -4,16 +4,13 @@ namespace AdminUI\AdminUIInstaller\Actions;
 
 use AdminUI\AdminUIInstaller\Facades\Install;
 use AdminUI\AdminUIInstaller\Facades\Json;
-use Illuminate\Support\Facades\Http;
+use AdminUI\AdminUIInstaller\Traits\DownloadsFiles;
+use AdminUI\AdminUIInstaller\Traits\UsesLicenceKey;
 
 class DownloadLatestReleaseAction
 {
-    protected string $key;
-
-    public function __construct()
-    {
-        $this->key = config('adminui-installer.licence');
-    }
+    use DownloadsFiles;
+    use UsesLicenceKey;
 
     public function execute()
     {
@@ -25,15 +22,8 @@ class DownloadLatestReleaseAction
         }
         $url = $releaseDetails['url'];
 
-        $response = Http::accept('application/octet-stream')->withToken($this->key)->get($url);
+        $response = $this->downloadTo($url, Install::getDisk()->path($zipPath), $this->licenceKey());
 
-        if ($response->successful() === true) {
-            $disk = Install::getDisk();
-            $disk->put($zipPath, $response->body());
-            $stats = Install::getDownloadStats($response);
-            Json::setField('downloadStats', $stats);
-        } else {
-            throw new \Exception('Unable to download install file from AdminUI Server. Aborting install');
-        }
+        Json::setField('downloadStats', Install::getDownloadStats($response));
     }
 }

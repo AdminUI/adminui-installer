@@ -69,9 +69,10 @@ class InstallService
     {
         $stats = $package->handlerStats();
 
-        $statsSize = $this->convertToReadableSize($stats['size_download']);
-        $statsTime = round($stats['total_time'], 1).' seconds';
-        $statsSpeed = $this->convertToReadableSize($stats['speed_download']).'/s';
+        // Not every HTTP handler reports transfer stats
+        $statsSize = $this->convertToReadableSize($stats['size_download'] ?? 0);
+        $statsTime = round($stats['total_time'] ?? 0, 1).' seconds';
+        $statsSpeed = $this->convertToReadableSize($stats['speed_download'] ?? 0).'/s';
         $statsSummary = "Downloaded {$statsSize} in {$statsTime} @ {$statsSpeed}";
 
         return $statsSummary;
@@ -85,11 +86,15 @@ class InstallService
      */
     public function convertToReadableSize($size): string
     {
+        if ($size <= 0) {
+            return '0B';
+        }
+
         $base = log($size) / log(1024);
         $suffix = ['B', 'KB', 'MB', 'GB', 'TB'];
-        $f_base = floor($base);
+        $f_base = min((int) floor($base), count($suffix) - 1);
 
-        return round(pow(1024, $base - floor($base)), 1).$suffix[$f_base];
+        return round(pow(1024, $base - $f_base), 1).$suffix[$f_base];
     }
 
     public function getDirectorySize($path): string

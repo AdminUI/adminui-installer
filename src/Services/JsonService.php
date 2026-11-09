@@ -17,9 +17,9 @@ class JsonService
     public function __construct()
     {
         $this->disk = Storage::disk('local');
-        $this->file = "adminui-installer/status.json";
+        $this->file = 'adminui-installer/status.json';
 
-        $oldPath = config('adminui-installer.root') . '/resources/status.json';
+        $oldPath = config('adminui-installer.root').'/resources/status.json';
         if (file_exists($oldPath)) {
             $contents = file_get_contents($oldPath);
             $this->disk->put('adminui-installer/status.json', $contents);
@@ -30,7 +30,7 @@ class JsonService
 
     private function checkStatusFile()
     {
-        if (!$this->disk->exists($this->file)) {
+        if (! $this->disk->exists($this->file)) {
             $this->disk->put($this->file, json_encode($this->getDefault()));
         }
     }
@@ -58,6 +58,20 @@ class JsonService
         }
 
         return $this->cache = json_decode($string, true);
+    }
+
+    /**
+     * The status data that is safe to put in a page anyone can open. Only the install screen needs the step-by-step
+     * detail (release details, download stats, command logs), every other screen just needs to know if the install
+     * finished.
+     */
+    public function forClient(bool $detailed): array
+    {
+        if ($detailed) {
+            return $this->get();
+        }
+
+        return ['installComplete' => $this->getField('installComplete') === true];
     }
 
     public function set(array|object $json): void

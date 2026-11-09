@@ -13,5 +13,7 @@ export function getInstallerConfig() {
         adminUrl: data.adminUrl ?? "",
         // The admin login page. Empty when AdminUI's own routes aren't available.
         loginUrl: data.loginUrl ?? "",
+        // Why the database connection failed, when the server could tell. Empty otherwise.
+        databaseError: data.databaseError ?? "",
     };
 }

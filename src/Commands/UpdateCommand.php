@@ -2,20 +2,20 @@
 
 namespace AdminUI\AdminUIInstaller\Commands;
 
+use AdminUI\AdminUI\Models\Configuration;
+use AdminUI\AdminUIInstaller\Actions\CleanupInstallAction;
+use AdminUI\AdminUIInstaller\Actions\ComposerUpdateAction;
+use AdminUI\AdminUIInstaller\Actions\DownloadLatestReleaseAction;
+use AdminUI\AdminUIInstaller\Actions\GetLatestReleaseDetailsAction;
+use AdminUI\AdminUIInstaller\Actions\MaintenanceModeEnterAction;
+use AdminUI\AdminUIInstaller\Actions\RunMigrationsAction;
+use AdminUI\AdminUIInstaller\Actions\SeedDatabaseUpdateAction;
+use AdminUI\AdminUIInstaller\Actions\UnpackReleaseAction;
+use AdminUI\AdminUIInstaller\Actions\UpdateVersionEntryAction;
+use AdminUI\AdminUIInstaller\Actions\ValidateDownloadAction;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Artisan;
-use AdminUI\AdminUI\Models\Configuration;
-use AdminUI\AdminUIInstaller\Actions\UnpackReleaseAction;
-use AdminUI\AdminUIInstaller\Actions\CleanupInstallAction;
-use AdminUI\AdminUIInstaller\Actions\ComposerUpdateAction;
-use AdminUI\AdminUIInstaller\Actions\ValidateDownloadAction;
-use AdminUI\AdminUIInstaller\Actions\SeedDatabaseUpdateAction;
-use AdminUI\AdminUIInstaller\Actions\UpdateVersionEntryAction;
-use AdminUI\AdminUIInstaller\Actions\MaintenanceModeEnterAction;
-use AdminUI\AdminUIInstaller\Actions\DownloadLatestReleaseAction;
-use AdminUI\AdminUIInstaller\Actions\GetLatestReleaseDetailsAction;
-use AdminUI\AdminUIInstaller\Actions\RunMigrationsAction;
 
 class UpdateCommand extends Command
 {
@@ -29,15 +29,15 @@ class UpdateCommand extends Command
         $releaseAction = app(GetLatestReleaseDetailsAction::class);
         $updateDetails = $releaseAction->execute();
 
-        $trimVersion = fn($v) => trim($v, "v \n\r\t\v\0");
+        $trimVersion = fn ($v) => trim($v, "v \n\r\t\v\0");
 
         $updateIsAvailable = version_compare($trimVersion($updateDetails['version']), $trimVersion($installedVersion->value), '>');
 
         if ($updateIsAvailable === false) {
             return $this->info("You're already on the latest version");
         } else {
-            $shouldInstall = $this->confirm("Version " . $updateDetails['version'] . " is available, do you wish to update?");
-            if (!$shouldInstall) {
+            $shouldInstall = $this->confirm('Version '.$updateDetails['version'].' is available, do you wish to update?');
+            if (! $shouldInstall) {
                 return $this->info('Exited without updating.');
             }
         }
@@ -52,20 +52,24 @@ class UpdateCommand extends Command
         $seedAction = app(SeedDatabaseUpdateAction::class);
         $versionAction = app(UpdateVersionEntryAction::class);
 
+        if ($unpackAction->usesCheckout()) {
+            return $this->error("packages/adminui is a git checkout, so it can't be updated here. Update it with git instead.");
+        }
+
         $isMaintenance = App::isDownForMaintenance() === true;
 
         $cleanupAction->execute();
         $downloadAction->execute();
         $isValid = $validateDownloadAction->execute(checksum: $updateDetails['shasum']);
 
-        if (!$isValid) {
-            return $this->error("Down checksum does not match. Aborting update.");
+        if (! $isValid) {
+            return $this->error('Down checksum does not match. Aborting update.');
         }
 
-        if (!$isMaintenance) {
+        if (! $isMaintenance) {
             $bypassKey = $downAction->execute();
             $this->info('Maintenance mode enabled');
-            $this->info('Bypass route is: ' . config('app.url') . '/' . $bypassKey);
+            $this->info('Bypass route is: '.config('app.url').'/'.$bypassKey);
         }
 
         $unpackAction->execute();
@@ -80,10 +84,10 @@ class UpdateCommand extends Command
 
         $versionAction->execute(version: $updateDetails['version']);
 
-        if (!$isMaintenance) {
+        if (! $isMaintenance) {
             Artisan::call('up');
         }
 
-        $this->info("Update complete");
+        $this->info('Update complete');
     }
 }

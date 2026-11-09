@@ -22,6 +22,7 @@
 <body class="font-sans bg-black">
     <div id="app" data-page="{{ $page ?? 'install' }}" data-status="{{ json_encode($status) }}"
         data-registered="{{ ($page ?? null) === 'already-registered' || ($registered ?? false) ? '1' : '' }}"
+        data-database-error="{{ $databaseError ?? '' }}"
         data-licence-key="{{ config('adminui-installer.test_key') ?? '' }}"
         data-base-url="{{ route('adminui.installer.index', [], false) }}"
         data-register-url="{{ route('adminui.installer.register.store', [], false) }}"

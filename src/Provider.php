@@ -10,9 +10,12 @@ use AdminUI\AdminUIInstaller\Commands\UpdateCommand;
 use AdminUI\AdminUIInstaller\Facades\Composer;
 use AdminUI\AdminUIInstaller\Facades\Install;
 use AdminUI\AdminUIInstaller\Facades\Json;
+use AdminUI\AdminUIInstaller\Middleware\EnsureAdminUIInstalled;
+use AdminUI\AdminUIInstaller\Middleware\EnsureAdminUINotInstalled;
 use AdminUI\AdminUIInstaller\Services\ComposerService;
 use AdminUI\AdminUIInstaller\Services\InstallService;
 use AdminUI\AdminUIInstaller\Services\JsonService;
+use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 
 class Provider extends ServiceProvider
@@ -54,6 +57,11 @@ class Provider extends ServiceProvider
 
     public function boot()
     {
+        // Usage: Route::middleware('aui-installed') or Route::middleware('aui-not-installed')
+        $router = $this->app->make(Router::class);
+        $router->aliasMiddleware('aui-installed', EnsureAdminUIInstalled::class);
+        $router->aliasMiddleware('aui-not-installed', EnsureAdminUINotInstalled::class);
+
         $this->loadViewsFrom(__DIR__.'/Views', 'adminui-installer');
         $this->loadRoutesFrom(__DIR__.'/Routes/install.php');
         $this->loadRoutesFrom(__DIR__.'/Routes/web.php');

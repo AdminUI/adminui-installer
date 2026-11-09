@@ -6,6 +6,7 @@ use AdminUI\AdminUIInstaller\Actions\CheckDatabaseConnectionAction;
 use AdminUI\AdminUIInstaller\Actions\CheckRegistrationStatusAction;
 use AdminUI\AdminUIInstaller\Actions\ComposerUpdateAction;
 use AdminUI\AdminUIInstaller\Actions\CreateLocalComposerFileAction;
+use AdminUI\AdminUIInstaller\Actions\CreatePackagistAuthAction;
 use AdminUI\AdminUIInstaller\Actions\DownloadLatestReleaseAction;
 use AdminUI\AdminUIInstaller\Actions\EnableCacheSerializationAction;
 use AdminUI\AdminUIInstaller\Actions\GetLatestReleaseDetailsAction;
@@ -17,6 +18,7 @@ use AdminUI\AdminUIInstaller\Actions\SetupWorkspaceAction;
 use AdminUI\AdminUIInstaller\Actions\UnpackReleaseAction;
 use AdminUI\AdminUIInstaller\Actions\UpdateComposerFileAction;
 use AdminUI\AdminUIInstaller\Actions\UpdateVersionEntryAction;
+use AdminUI\AdminUIInstaller\Actions\ValidateDownloadAction;
 use AdminUI\AdminUIInstaller\Facades\Json;
 use AdminUI\AdminUIInstaller\Traits\StreamsStepOutput;
 use Illuminate\Http\Request;
@@ -38,74 +40,74 @@ class InstallController extends Controller
             default => 'install',
         };
 
+        // The register screen must stay closed once an admin exists, even if it is opened by URL hash
+        $registered = $hasDbConnection && $registration->execute() === CheckRegistrationStatusAction::ALREADY_REGISTERED;
+
         return view('adminui-installer::index', [
             'page' => $page,
-            'status' => Json::get(),
-            // The register screen must stay closed once an admin exists, even if it is opened by URL hash
-            'registered' => $hasDbConnection && $registration->execute() === CheckRegistrationStatusAction::ALREADY_REGISTERED,
+            // Install progress is only needed while installing, not once AdminUI is installed and registered
+            'status' => Json::forClient(detailed: $page === 'install' && ! $registered),
+            'registered' => $registered,
+            'databaseError' => $hasDbConnection ? null : $checkDb->reason(),
         ]);
     }
 
     public function saveKey(Request $request, SaveLicenceKeyAction $action)
     {
         $validated = $request->validate([
-            'licence_key' => ['required', 'string'],
+            'licence_key' => ['required', 'string', 'max:255', 'not_regex:/[\r\n\0]/'],
         ]);
 
-        sleep(2);
+        return $this->quickStep(function () use ($action, $validated) {
+            sleep(2);
 
-        $action->execute($validated['licence_key']);
+            $action->execute($validated['licence_key']);
 
-        Json::setField(field: 'saveKey', data: true);
-
-        return response()->json(
-            [
-                'status' => Json::get(),
-            ]
-        );
+            Json::setField(field: 'saveKey', data: true);
+        });
     }
 
     public function getLatestReleaseDetails(GetLatestReleaseDetailsAction $action)
     {
-        $action->execute();
+        return $this->quickStep(function () use ($action) {
+            $action->execute();
 
-        sleep(5);
+            sleep(5);
 
-        Json::setField('getLatestReleaseDetails', true);
-
-        return response()->json(
-            [
-                'status' => Json::get(),
-            ]
-        );
+            Json::setField('getLatestReleaseDetails', true);
+        });
     }
 
-    public function downloadRelease(DownloadLatestReleaseAction $action)
+    public function downloadRelease(DownloadLatestReleaseAction $action, ValidateDownloadAction $validate)
     {
-        $action->execute();
+        return $this->quickStep(function () use ($action, $validate) {
+            $action->execute();
 
-        sleep(5);
+            // Don't go on to unpack, and eventually run, a file that isn't the one AdminUI published
+            $validate->execute(checksum: (string) Json::getField('releaseDetails.shasum'));
 
-        Json::setField('downloadRelease', true);
+            sleep(5);
 
-        return response()->json(
-            [
-                'status' => Json::get(),
-            ]
-        );
+            Json::setField('downloadRelease', true);
+        });
     }
 
     public function unpackRelease(UnpackReleaseAction $action)
     {
-        $action->execute();
+        return $this->quickStep(function () use ($action) {
+            $action->execute();
 
-        Json::setField(field: 'unpackRelease', data: true);
+            Json::setField(field: 'unpackRelease', data: true);
+        });
+    }
 
-        return response()->json(
-            [
-                'status' => Json::get(),
-            ]
-        );
+    public function packagistAuth(CreatePackagistAuthAction $action)
+    {
+        return $this->quickStep(function () use ($action) {
+            $action->execute();
+
+            Json::setField(field: 'packagistAuth', data: true);
+        });
     }
 
     public function prepareDependencies(
@@ -114,17 +116,13 @@ class InstallController extends Controller
         SetupWorkspaceAction $workspaceAction,
         EnableCacheSerializationAction $cacheAction
     ) {
-        $localAction->execute();
-        $composerFileAction->execute();
-        $workspaceAction->execute();
-        $cacheAction->execute();
-        Json::setField(field: 'prepareDependencies', data: true);
-
-        return response()->json(
-            [
-                'status' => Json::get(),
-            ]
-        );
+        return $this->quickStep(function () use ($localAction, $composerFileAction, $workspaceAction, $cacheAction) {
+            $localAction->execute();
+            $composerFileAction->execute();
+            $workspaceAction->execute();
+            $cacheAction->execute();
+            Json::setField(field: 'prepareDependencies', data: true);
+        });
     }
 
     public function updateDependencies(ComposerUpdateAction $action)
@@ -144,8 +142,13 @@ class InstallController extends Controller
         });
     }
 
-    public function runMigrations(RunMigrationsAction $action)
+    public function runMigrations(Request $request, RunMigrationsAction $action)
     {
+        // migrate:fresh drops every table, so the user must have agreed to it
+        $request->validate(['confirm_wipe' => ['accepted']], [
+            'confirm_wipe.accepted' => 'Confirm that the database will be wiped before running migrations.',
+        ]);
+
         return $this->streamStep(function (callable $log) use ($action) {
             $output = $action->execute(false, $log);
             Json::setField(field: 'runMigrations', data: true);
@@ -162,7 +165,7 @@ class InstallController extends Controller
             Json::setField(field: 'seedDatabaseLog', data: $output);
 
             $releaseDetails = Json::getField('releaseDetails');
-            $versionAction->execute($releaseDetails['version']);
+            $versionAction->execute((string) ($releaseDetails['version'] ?? ''));
             Json::setField(field: 'installComplete', data: true);
             $log("Database seeded.\n");
         });

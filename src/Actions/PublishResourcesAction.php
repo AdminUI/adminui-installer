@@ -3,47 +3,52 @@
 namespace AdminUI\AdminUIInstaller\Actions;
 
 use AdminUI\AdminUIInstaller\Services\CallbackOutput;
-use Illuminate\Support\Facades\Artisan;
+use AdminUI\AdminUIInstaller\Traits\RunsArtisanCommands;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class PublishResourcesAction
 {
+    use RunsArtisanCommands;
+
     public function execute(?callable $onOutput = null)
     {
         $out = new CallbackOutput($onOutput);
 
-        Artisan::call('vendor:publish', [
+        $this->artisan('vendor:publish', [
             '--tag' => 'adminui-setup-only',
             '--force' => true,
         ], $out);
 
-        Artisan::call('vendor:publish', [
+        $this->artisan('vendor:publish', [
             '--tag' => 'adminui-addons-public',
             '--force' => true,
         ], $out);
 
-        Artisan::call('vendor:publish', [
+        $this->artisan('vendor:publish', [
             '--tag' => ['spatie-permission-config', 'spatie-permission-migrations'],
             '--force' => true,
         ], $out);
 
         if (! Schema::hasTable('jobs')) {
-            Artisan::call('queue:table');
+            $this->artisan('queue:table', [], $out);
         }
 
-        Artisan::call('vendor:publish', [
+        $this->artisan('vendor:publish', [
             '--tag' => 'adminui-public',
             '--force' => true,
         ], $out);
 
+        // Anything that can't be added automatically is reported here for the developer, it doesn't stop the install
         try {
-            app(WriteLaravelElevenChangesAction::class)->execute();
+            foreach (app(UpdateLaravelBootstrapperFileAction::class)->execute()['messages'] as $message) {
+                $out->writeln($message);
+            }
         } catch (\Exception $e) {
-            $out->writeln('Unable to write bootstrap/app file: '.$e->getMessage());
+            $out->writeln('Unable to update bootstrap/app.php: '.$e->getMessage());
         }
 
-        Artisan::call('config:clear', [], $out);
+        $this->artisan('config:clear', [], $out);
 
         return Str::of($out->fetch())->explode("\n")->filter(fn ($item) => ! empty(trim($item)))->values();
     }

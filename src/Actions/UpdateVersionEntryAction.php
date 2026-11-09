@@ -2,11 +2,20 @@
 
 namespace AdminUI\AdminUIInstaller\Actions;
 
+use AdminUI\AdminUI\Models\Configuration;
+
 class UpdateVersionEntryAction
 {
-    public function execute(string $version = 'v0.0.1')
+    /**
+     * @throws \InvalidArgumentException When there is no version to record, rather than recording a made-up one
+     */
+    public function execute(string $version)
     {
-        return \AdminUI\AdminUI\Models\Configuration::updateOrCreate(
+        if (trim($version) === '') {
+            throw new \InvalidArgumentException('No version was given to record as the installed version');
+        }
+
+        return Configuration::updateOrCreate(
             ['name' => 'installed_version'],
             ['section' => 'private', 'type' => 'text', 'label' => 'Installed Version', 'value' => $version],
         );

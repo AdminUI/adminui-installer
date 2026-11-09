@@ -25,7 +25,8 @@ class RegisterController extends Controller
 
         return view('adminui-installer::index', [
             'page' => $page,
-            'status' => Json::get(),
+            // None of the register screens show install progress
+            'status' => Json::forClient(detailed: false),
         ]);
     }
 

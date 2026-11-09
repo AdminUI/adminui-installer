@@ -2,6 +2,8 @@
 
 namespace AdminUI\AdminUIInstaller\Actions;
 
+use AdminUI\AdminUIInstaller\Support\JsonFile;
+
 class CreateLocalComposerFileAction
 {
     public function execute()
@@ -9,12 +11,8 @@ class CreateLocalComposerFileAction
         // LOCAL FILE
         $filepath = base_path('composer.local.json');
 
-        if (! file_exists($filepath)) {
-            file_put_contents($filepath, '{}');
-        }
-
-        $jsonRaw = file_get_contents($filepath) ?? '{}';
-        $json = json_decode($jsonRaw, true);
+        // A missing file starts empty. One that exists but can't be parsed stops the install, and is left as it is.
+        $json = JsonFile::read($filepath);
 
         if (! isset($json['repositories'])) {
             $json['repositories'] = [];
@@ -38,7 +36,6 @@ class CreateLocalComposerFileAction
             $json['require']['adminui/adminui'] = '*';
         }
 
-        $newJsonRaw = json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-        file_put_contents(base_path('composer.local.json'), $newJsonRaw);
+        JsonFile::write($filepath, $json);
     }
 }

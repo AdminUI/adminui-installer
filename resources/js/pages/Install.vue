@@ -28,6 +28,27 @@
                             {{ error }}
                         </p>
                     </div>
+                    <label
+                        v-if="!status.runMigrations"
+                        for="confirm-wipe"
+                        class="flex cursor-pointer items-start gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3"
+                    >
+                        <Checkbox
+                            id="confirm-wipe"
+                            v-model="confirmWipe"
+                            class="mt-0.5"
+                            :disabled="isInstalling"
+                            :aria-invalid="!!wipeError"
+                        />
+                        <span class="text-sm">
+                            <span class="font-medium">I understand the database will be wiped.</span>
+                            <span class="block text-muted-foreground">
+                                Installing drops every table in the configured database before AdminUI's tables are
+                                created. Back up anything you want to keep first.
+                            </span>
+                            <span v-if="wipeError" class="mt-1 block text-destructive">{{ wipeError }}</span>
+                        </span>
+                    </label>
                 </CardContent>
                 <CardFooter class="mt-6 justify-end">
                     <Button type="submit" size="lg" :disabled="isInstalling || installComplete">
@@ -59,6 +80,7 @@ import { computed, ref } from "vue";
 import { Download, KeyRound, Loader2 } from "lucide-vue-next";
 import StepList, { type Step } from "@/components/StepList.vue";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { navigate } from "@/composables/useNavigation";
@@ -71,6 +93,8 @@ const MAX_LOG_LINES = 1000;
 // INSTALL_TEST_KEY in .env pre-fills the key during development
 const licenceKey = ref(document.getElementById("app")?.dataset.licenceKey ?? "");
 const error = ref("");
+const confirmWipe = ref(false);
+const wipeError = ref("");
 const isInstalling = ref(false);
 const running = ref<string | null>(null);
 const failed = ref<string | null>(null);
@@ -114,6 +138,7 @@ const stepDefinitions: StepDefinition[] = [
         endpoint: "unpack-release",
         detail: (s) => (s.installSize ? `Unpacked size was ${s.installSize}` : undefined),
     },
+    { key: "packagistAuth", label: "Authorise package access", endpoint: "packagist-auth" },
     { key: "prepareDependencies", label: "Prepare dependencies", endpoint: "prepare-dependencies" },
     { key: "dependencies", label: "Update dependencies", endpoint: "dependencies", logKey: "composerLog" },
     {
@@ -155,8 +180,13 @@ const steps = computed<Step[]>(() =>
 
 const installComplete = computed(() => status.value.installComplete === true);
 
+const stepBody = (key: string): Record<string, unknown> => {
+    if (key === "saveKey") return { licence_key: licenceKey.value };
+    if (key === "runMigrations") return { confirm_wipe: confirmWipe.value };
+    return {};
+};
+
 const onSubmit = async () => {
-    console.log("Here");
     if (isInstalling.value) return;
 
     if (!status.value.saveKey && !licenceKey.value.trim()) {
@@ -164,26 +194,29 @@ const onSubmit = async () => {
         return;
     }
 
+    if (!status.value.runMigrations && !confirmWipe.value) {
+        wipeError.value = "Confirm that the database will be wiped to continue.";
+        return;
+    }
+
     error.value = "";
+    wipeError.value = "";
     failed.value = null;
     isInstalling.value = true;
 
     try {
         for (const def of stepDefinitions) {
-            if (status.value[def.key]) continue;
+            // A saved key can be replaced: a key typed again (e.g. to fix a mistake) is saved again
+            if (status.value[def.key] && !(def.key === "saveKey" && licenceKey.value.trim())) continue;
 
             running.value = def.key;
             liveLogs.value[def.key] = [];
 
-            status.value = await runStep(
-                `${baseUrl}/${def.endpoint}`,
-                def.key === "saveKey" ? { licence_key: licenceKey.value } : {},
-                (line) => {
-                    const lines = liveLogs.value[def.key];
-                    lines.push(line);
-                    if (lines.length > MAX_LOG_LINES) lines.splice(0, lines.length - MAX_LOG_LINES);
-                },
-            );
+            status.value = await runStep(`${baseUrl}/${def.endpoint}`, stepBody(def.key), (line) => {
+                const lines = liveLogs.value[def.key];
+                lines.push(line);
+                if (lines.length > MAX_LOG_LINES) lines.splice(0, lines.length - MAX_LOG_LINES);
+            });
         }
     } catch (e) {
         failed.value = running.value;

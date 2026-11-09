@@ -17,7 +17,9 @@ step() {
 }
 
 step save-key -H 'Content-Type: application/json' -d "{\"licence_key\":\"$KEY\"}"
-for s in release-details download-release unpack-release prepare-dependencies dependencies publish-resources run-migrations seed-database; do
+for s in release-details download-release unpack-release packagist-auth prepare-dependencies dependencies publish-resources; do
   step "$s"
 done
+step run-migrations -H 'Content-Type: application/json' -d '{"confirm_wipe":true}'
+step seed-database
 echo "Install flow completed"

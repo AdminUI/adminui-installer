@@ -4,23 +4,45 @@ namespace AdminUI\AdminUIInstaller\Actions;
 
 use AdminUI\AdminUIInstaller\Facades\Install;
 use AdminUI\AdminUIInstaller\Facades\Json;
-use Illuminate\Filesystem\Filesystem;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Storage;
+use AdminUI\AdminUIInstaller\Support\Directory;
 use ZipArchive;
 
 class UnpackReleaseAction
 {
-    public function execute()
+    /**
+     * Whether packages/adminui is a git checkout. That is someone's working copy: composer.local.json points at
+     * it, so it is used as it is and never replaced by a release.
+     */
+    public function usesCheckout(): bool
     {
-        $relativeZipPath = Install::getZipPath();
-        $relativeExtractPath = Install::getExtractPath();
+        return is_dir(base_path('packages/adminui/.git'));
+    }
+
+    /**
+     * @return bool False when a git checkout of AdminUI is in place, so nothing was unpacked
+     */
+    public function execute(): bool
+    {
+        $destinationPath = base_path('packages/adminui');
+
+        if ($this->usesCheckout()) {
+            Json::setField(field: 'installSize', data: Install::getDirectorySize($destinationPath));
+            app(CleanupInstallAction::class)->execute();
+
+            return false;
+        }
+
         $disk = Install::getDisk();
-        $zipPath = $disk->path($relativeZipPath);
+        $relativeExtractPath = Install::getExtractPath();
 
         $archive = new ZipArchive;
-        if ($archive->open($zipPath) !== true) {
+        if ($archive->open($disk->path(Install::getZipPath())) !== true) {
             throw new \Exception('Unable to extract download package');
+        }
+
+        // Anything left by an earlier run that stopped part-way must not mix into this one
+        if ($disk->exists($relativeExtractPath)) {
+            $disk->deleteDirectory($relativeExtractPath);
         }
 
         $extractPath = $disk->path($relativeExtractPath);
@@ -28,31 +50,13 @@ class UnpackReleaseAction
         $archive->extractTo($extractPath);
         $archive->close();
 
-        // Create a temporary storage disk to allow the use of the Storage class in the `/packages` directory
-        /** @var Filesystem */
-        $packages = Storage::build([
-            'driver' => 'local',
-            'root' => base_path('packages'),
-        ]);
-
-        $installDirectory = 'adminui';
-
-        // If adminui is installed via GitHub, use a test install location - This can be deleted after testing
-        if ($packages->exists($installDirectory.'/.git')) {
-            $installDirectory = 'adminui-test';
-        }
-
-        // Delete the adminui packages directory if present
-        if ($packages->exists($installDirectory)) {
-            $packages->deleteDirectory($installDirectory);
-        }
-
-        // Create a new empty directory in the same location
-        $packages->makeDirectory($installDirectory);
-        $destinationPath = $packages->path($installDirectory);
-
-        File::move($extractPath, $destinationPath);
+        Directory::replace($extractPath, $destinationPath);
 
         Json::setField(field: 'installSize', data: Install::getDirectorySize($destinationPath));
+
+        // The zip and the extracted copy are no longer needed
+        app(CleanupInstallAction::class)->execute();
+
+        return true;
     }
 }

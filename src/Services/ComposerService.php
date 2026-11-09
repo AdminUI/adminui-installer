@@ -5,6 +5,7 @@ namespace AdminUI\AdminUIInstaller\Services;
 use Illuminate\Support\Arr;
 use Illuminate\Support\ProcessUtils;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\PhpExecutableFinder;
 use Symfony\Component\Process\Process;
 
@@ -25,7 +26,7 @@ class ComposerService
         $stack->push(...$command);
         $stack = $stack->flatten();
 
-        $process = Process::fromShellCommandline($stack->implode(' '), base_path(), null, null, 300);
+        $process = Process::fromShellCommandline($stack->implode(' '), base_path(), null, null, $this->timeout());
 
         try {
             if (function_exists('posix_isatty') && defined('STDOUT') && posix_isatty(STDOUT)) {
@@ -64,6 +65,12 @@ class ComposerService
 
                 return $output;
             }
+        } catch (ProcessTimedOutException) {
+            // The process was killed part-way, so say so plainly: dependencies may be only partly updated
+            throw new \RuntimeException(
+                'Composer was stopped after running for '.$this->timeout().' seconds. Run "composer update" again to '
+                .'finish, or raise ADMINUI_INSTALLER_COMPOSER_TIMEOUT if your server needs longer.'
+            );
         } catch (ProcessSignaledException $e) {
             $output->push($e->getMessage());
 
@@ -88,6 +95,17 @@ class ComposerService
         }
 
         return preg_replace('/\e\[[0-9;?]*[ -\/]*[@-~]/', '', $chunk) ?? $chunk;
+    }
+
+    /**
+     * Seconds composer may run for. Updating dependencies can take many minutes on a slow server, so the limit is
+     * generous, and 0 removes it.
+     */
+    protected function timeout(): ?float
+    {
+        $seconds = (int) config('adminui-installer.composer_timeout', 1800);
+
+        return $seconds > 0 ? $seconds : null;
     }
 
     /**

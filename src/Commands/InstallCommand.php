@@ -2,7 +2,7 @@
 
 namespace AdminUI\AdminUIInstaller\Commands;
 
-use AdminUI\AdminUIInstaller\Actions\WriteLaravelElevenChangesAction;
+use AdminUI\AdminUIInstaller\Actions\UpdateLaravelBootstrapperFileAction;
 use Illuminate\Console\Command;
 
 class InstallCommand extends Command
@@ -11,10 +11,14 @@ class InstallCommand extends Command
 
     protected $description = 'Install AdminUI in a new Laravel Installation';
 
-    public function handle(WriteLaravelElevenChangesAction $action)
+    public function handle(UpdateLaravelBootstrapperFileAction $action)
     {
         $result = $action->execute();
 
-        $this->info("Done");
+        foreach ($result['messages'] as $message) {
+            $this->line($message);
+        }
+
+        $this->info($result['changed'] ? 'bootstrap/app.php updated' : 'bootstrap/app.php already up to date');
     }
 }

@@ -3,11 +3,13 @@
 namespace AdminUI\AdminUIInstaller\Actions;
 
 use AdminUI\AdminUIInstaller\Services\CallbackOutput;
-use Illuminate\Support\Facades\Artisan;
+use AdminUI\AdminUIInstaller\Traits\RunsArtisanCommands;
 use Illuminate\Support\Str;
 
 class RunMigrationsAction
 {
+    use RunsArtisanCommands;
+
     /**
      * WARNING: If `update` is not `true`, the database will be wiped
      */
@@ -15,7 +17,7 @@ class RunMigrationsAction
     {
         $cmd = $update === true ? 'migrate' : 'migrate:fresh';
         $out = new CallbackOutput($onOutput);
-        Artisan::call($cmd.' --no-interaction --force', [], $out);
+        $this->artisan($cmd.' --no-interaction --force', [], $out);
         $output = $out->fetch();
 
         return Str::of($output)
